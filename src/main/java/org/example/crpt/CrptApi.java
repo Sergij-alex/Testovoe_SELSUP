@@ -13,6 +13,8 @@ import java.net.http.HttpResponse;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -143,5 +145,53 @@ public class CrptApi {
         public String ownerInn;
         @JsonProperty("tnved_code")
         public String tnvedCode;
+    }
+
+    public static void main(String[] args) {
+        CrptApi api = new CrptApi(TimeUnit.SECONDS, 3);
+        ExecutorService executor = Executors.newFixedThreadPool(10);
+
+        Description description = new Description();
+        description.participantInn = "1234567890";
+
+        Product product = new Product();
+        product.tnvedCode = "101";
+        product.ownerInn = "owner_inn_1";
+
+        Document doc = new Document();
+        doc.ownerInn = "owner_inn_1";
+        doc.description = description;
+        doc.products = List.of(product);
+        doc.docId = "doc_id_123";
+        doc.regDate = "2020-01-23";
+
+        String signature = "example_signature_string";
+
+        try {
+            for (int i = 0; i < 10; i++) {
+                executor.submit(() -> {
+                    try {
+                        api.createDocument(doc, signature);
+                    } catch (IOException e) {
+                        System.err.println("Не удалось выполнить запрос: " + e.getMessage());
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        System.err.println("Поток был прерван во время ожидания.");
+                    } catch (Exception e) {
+                        System.err.println("Произошла непредвиденная ошибка:");
+                        e.printStackTrace();
+                    }
+                });
+            }
+        } finally {
+            executor.shutdown();
+            try {
+                if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                executor.shutdownNow();
+            }
+        }
     }
 }
